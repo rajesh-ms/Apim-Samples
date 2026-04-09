@@ -912,13 +912,27 @@ def get_account_info() -> Tuple[str, str, str, str]:
         # Printing informationally for the user, not relevant data to return
         print_val('Subscription name', account_show_output.json_data['name'])
 
-    ad_user_show_output = run('az ad signed-in-user show', None, 'Failed to get the current az ad signed-in-user')
+    # az ad signed-in-user show only works with delegated (user) auth, not service principals
+    is_service_principal = (
+        account_show_output.success
+        and account_show_output.json_data
+        and account_show_output.json_data.get('user', {}).get('type') == 'servicePrincipal'
+    )
 
-    if ad_user_show_output.success and ad_user_show_output.json_data:
-        current_user_id = ad_user_show_output.json_data['id']
-        print_val('Current user ID', current_user_id)
+    ad_user_ok = False
+    if is_service_principal:
+        current_user_id = account_show_output.json_data['user'].get('name', '')
+        print_val('Current user ID (Service Principal)', current_user_id)
+        ad_user_ok = True
+    else:
+        ad_user_show_output = run('az ad signed-in-user show', None, 'Failed to get the current az ad signed-in-user')
 
-    if account_show_output.success and account_show_output.json_data and ad_user_show_output.success and ad_user_show_output.json_data:
+        if ad_user_show_output.success and ad_user_show_output.json_data:
+            current_user_id = ad_user_show_output.json_data['id']
+            print_val('Current user ID', current_user_id)
+            ad_user_ok = True
+
+    if account_show_output.success and account_show_output.json_data and ad_user_ok:
         return current_user, current_user_id, tenant_id, subscription_id
 
     error = (
